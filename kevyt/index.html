@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aviapolis–Keimola 110 kV 3D-näkymä</title>
+<meta name="claude:search" content="Interaktiivinen 3D-karttanäkymä suunnitellusta 110 kV voimajohdosta: pylväät, johtimet, johtoalue ja magneettikentän vyöhyke maastokartan päällä rakennusten keskellä. Rakennusta tai karttaa klikkaamalla näkee etäisyyden johtoon ja arvion magneettikentästä. Muistuttaa lintuperspektiivistä katsottavaa 3D-karttaa tai digitaalista kaksosta.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10151c);--ink:light-dark(#141a22,#e8edf2);--mute:light-dark(#5a6673,#9aa7b4);--line:light-dark(#e3e7ec,#26303b);--acc:#d4007a;--fld:#f08a00;--chip:light-dark(#f2f4f7,#1b232d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cfd8cf;color:var(--ink);font:15px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 370px}
+#view{position:relative;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+aside{background:var(--bg);border-left:1px solid var(--line);overflow-y:auto;padding:18px 18px 28px}
+h1{font-size:24px;line-height:1.1;margin:0 0 6px;font-weight:800}
+h2{font-size:13px;margin:20px 0 8px;color:var(--mute);font-weight:600}
+p{margin:0 0 8px}
+.sub{color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;font-size:15px;color:var(--ink)}
+button{background:var(--chip);border:1px solid var(--line);border-radius:8px;padding:8px 11px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--mute)}
+button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=search]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px}
+input[type=range]{width:100%;accent-color:var(--fld)}
+label{display:flex;gap:8px;align-items:center;min-height:32px;cursor:pointer}
+.big{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.big div{background:var(--chip);border-radius:10px;padding:9px 10px}
+.big b{display:block;font-size:24px;line-height:1.1}
+.big span{font-size:12.5px;color:var(--mute)}
+#info{border:2px solid var(--acc);border-radius:12px;padding:12px 14px;margin-top:14px;display:none}
+#info h3{margin:0 0 4px;font-size:18px;line-height:1.2}
+#info table{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0}
+#info td{padding:3px 0;border-bottom:1px solid var(--line);vertical-align:top}
+#info td+td{text-align:right;font-weight:600}
+.tag{display:inline-block;border-radius:6px;padding:2px 8px;font-size:13px;font-weight:600;margin:4px 0}
+.leg{display:grid;grid-template-columns:18px minmax(0,1fr);gap:4px 8px;font-size:13.5px;align-items:center}
+.sw{width:18px;height:12px;border-radius:3px}
+.note{font-size:13px;color:var(--mute)}
+#hud{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.92);color:#141a22;border-radius:10px;padding:8px 12px;font-size:13.5px;max-width:min(420px,calc(100% - 24px));pointer-events:none}
+#hud b{font-size:15px}
+#load{position:absolute;inset:0;display:grid;place-items:center;font-size:17px;color:#141a22;background:#e8ece6}
+.natlist{display:flex;flex-direction:column;gap:4px}.natlist button{text-align:left;display:flex;gap:8px;align-items:center;width:100%}.natlist .dot{width:12px;height:12px;border-radius:50%;flex:none}.natlist small{color:var(--mute);margin-left:auto;white-space:nowrap}
+details{margin-top:18px;font-size:13.5px}
+summary{cursor:pointer;font-weight:600}
+a{color:var(--acc)}
+@media(max-width:820px){#app{grid-template-columns:1fr;grid-template-rows:58vh minmax(0,1fr)}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="view">
+  <div id="load">Ladataan 3D-näkymää…</div>
+  <div id="hud"><b>Aviapolis–Keimola 110 kV</b><br>Vedä: siirrä · oikea painike / kaksi sormea: käännä ja kallista · rulla: zoomaa · klikkaa rakennusta tai maastoa</div>
+ </div>
+ <aside>
+  <h1>Miltä uusi voimajohto näyttäisi?</h1>
+  <p class="sub">Havainnollistus Vantaan Energia Sähköverkkojen suunnittelemasta 14,3 km:n 2×110 kV ilmajohdosta. Mitat ovat hankkeen YVA-tarvearviosta (17.6.2026). Kyseessä ei ole virallinen suunnitelma.</p>
+  <div class="big" id="stats"></div>
+  <p class="note" id="statnote"></p>
+
+  <h2>Etsi osoite</h2>
+  <input type="search" id="q" list="addrs" placeholder="esim. Kirkantie 17" autocomplete="off">
+  <datalist id="addrs"></datalist>
+
+  <div id="info"></div>
+
+  <h2>Siirry kohteeseen</h2>
+  <div class="row" id="places"></div>
+  <div class="row" style="margin-top:6px"><button id="fly">Lennä reitti läpi</button></div>
+
+  <h2>Magneettikenttä</h2>
+  <p class="note" id="magtxt"></p>
+  <input type="range" id="kuorma" min="0" max="3" step="1" value="0" aria-label="Kuormitus">
+  <div class="row" style="margin-top:6px" id="thr"></div>
+  <div id="magleg" style="display:flex;flex-direction:column;gap:3px;margin-top:8px;font-size:13px"></div>
+
+  <h2>Kiinteistöt johtoalueella</h2>
+  <p class="note" id="kisum"></p>
+  <h2>Luonto- ja kulttuurikohteet</h2>
+  <div id="natlist" class="natlist"></div>
+  <h2>Tasot</h2>
+  <div id="layers"></div>
+  <div class="leg" style="margin-top:8px">
+   <div class="sw" style="background:#d4007a"></div><div>Johtoaukea (puuton ja rakentamaton)</div>
+   <div class="sw" style="background:#f3a6d0"></div><div>Johtoalue (rakennusrajoitus)</div>
+   <div class="sw" style="background:#f08a00"></div><div>Magneettikenttä yli valitun rajan</div>
+   <div class="sw" style="background:#e5484d"></div><div>Katto punainen: rakennus johtoalueella</div>
+   <div class="sw" style="background:#f5a524"></div><div>Katto oranssi: alle 100 m</div>
+   <div class="sw" style="background:#f0d36a"></div><div>Katto keltainen: 100–250 m</div>
+   <div class="sw" style="background:transparent;border:2px solid #c9a400"></div><div>Kiinteistörajat (MML), täyttö: osa kiinteistöstä johtoalueella</div>
+   <div class="sw" style="background:#3fa34d"></div><div>Liito-orava: elinalue ja heikkenevä kulkuyhteys</div>
+   <div class="sw" style="background:#2f80ed"></div><div>Seutulan pellot -lintualue ja Vantaanjoen Natura-alue</div>
+   <div class="sw" style="background:#8e44ad"></div><div>Lahokaviosammal ja muinaisjäännökset (yleistetty)</div>
+   <div class="sw" style="background:#f3eee4;border:1px solid #ccc"></div><div>Seinät: asuinrakennus vaalea, talousrakennus beige, teollisuus ja liike sinertävä</div>
+  </div>
+
+  <details>
+   <summary>Miten näkymä on tehty ja mitä se ei kerro</summary>
+   <p>Reitti ja 58 pylväspaikkaa on digitoitu YVA-tarvearvion kuvasta 1 kohdistamalla kartta Fingridin Forssa–Tammisto 400 kV -johtoon (OpenStreetMap). Sijaintitarkkuus on noin ±10–20 m. Pylväsmallit ovat havainnollistavia: korkeus on reittiosuuden keskiarvo, ja todellinen korkeus vaihtelee pylväittäin.</p>
+   <p>Magneettikenttä on sovitettu Rejlersin laskelmiin (LIITE 1): johdon alla 3,8 µT (500 A), 7,8 µT (1000 A), 11,6 µT (1500 A) ja 13,2 µT (1690 A), ja 0,4 µT raja 25–40 m:n päässä. Arvo kuvaa jänteen alinta kohtaa metrin korkeudella. Pylväiden kohdalla kenttä on heikompi. Laskelma koskee T-pylväsrakennetta, eikä siinä ole mukana Fingridin rinnakkaista 400 kV:n johtoa. STM:n asetuksen (1045/2018) toimenpidetaso väestölle on 200 µT.</p>
+   <p>Maasto on tasainen, eikä puustoa ole mallinnettu, joten näkyvyys on todellisuutta avoimempi. Rakennusten muodot: Overture Maps (OpenStreetMap ym.). Käyttötarkoitus, valmistumisvuosi, kerrosluku, asuntojen määrä ja kiinteistötunnus: HSY:n pääkaupunkiseudun rakennukset -aineisto (CC BY 4.0, perustuu DVV:n rakennustietoihin; osa tiedoista on salattu). Pientalojen harjakatot ovat havainnollistavia. Osoitteet: Overture Maps / OpenAddresses (CC BY 4.0). Pohjakartta: YVA-tarvearvion kuva 1, taustakartta © Maanmittauslaitos 05/2026, © AFRY Finland Oy.</p>
+   <p>Kiinteistörajat: Maanmittauslaitoksen INSPIRE-kiinteistöaineisto (avoin, CC BY 4.0), haettu 12.12.2026. Luontokohteet on koottu hankkeen selvityksistä: liito-orava (LIITE 2, Rejlers 2025), Seutulan pellot MAALI-alue (LIITE 3, Sitowise 2026), lahokaviosammal (LIITE 4, Rejlers 2025) ja muinaisjäännökset (YVA-tarvearvio, Museovirasto). Kohteet on kohdistettu raporttien karttakuvista, ja uhanalaisten lajien ja muinaisjäännösten sijainnit on yleistetty ympyröiksi. Jokiuomat: Overture Maps / OpenStreetMap.</p>
+  </details>
+ </aside>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {MapControls} from 'three/addons/controls/MapControls.js';
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=0)=>x.toLocaleString('fi-FI',{maximumFractionDigits:d,minimumFractionDigits:d});
+const D=await fetch('data.json').then(r=>r.json());
+const T=D.towers, SP=D.spec, MG=D.mag;
+const LOADS=[500,1000,1500,1690], LNAME=['normaali kuorma','korkea kuorma','huippukuorma','suurin sallittu'];
+let loadI=0, thr=0.4;
+const Bat=(d,I)=>MG.k*I*Math.pow(1+(d/MG.h)**2,-MG.p/2);
+const widthAt=(I,t)=>{const r=MG.k*I/t;return r<=1?0:MG.h*Math.sqrt(Math.pow(r,2/MG.p)-1)};
+
+// ---------- three setup
+const view=$('#view');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+view.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xbfd3e6);
+scene.fog=new THREE.Fog(0xbfd3e6,14000,26000);
+const cam=new THREE.PerspectiveCamera(45,1,2,40000);
+const ctl=new MapControls(cam,renderer.domElement);
+ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.495;ctl.minDistance=15;ctl.maxDistance=14000;ctl.screenSpacePanning=false;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a9a80,1.6));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(-3000,5000,2000);scene.add(sun);
+const P=(x,y,h=0)=>new THREE.Vector3(x,h,-y); // E,N -> scene
+
+// ground
+{
+ const c=D.basemap.corners;
+ const g=new THREE.BufferGeometry();
+ const v=[c[0],c[1],c[2],c[0],c[2],c[3]].flatMap(p=>[p[0],0,-p[1]]);
+ const uv=[0,1,1,1,1,0,0,1,1,0,0,0];
+ g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+ g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+ g.computeVertexNormals();
+ const tex=await new THREE.TextureLoader().loadAsync('basemap.jpg');
+ tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:tex,side:THREE.DoubleSide}));m.name='ground';scene.add(m);
+ const big=new THREE.Mesh(new THREE.PlaneGeometry(60000,60000).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0xdfe6dc}));big.position.y=-0.5;scene.add(big);
+}
+
+// ---------- geometry helpers along route
+const N=T.length;
+const dirs=T.map((t,i)=>{const a=T[Math.max(0,i-1)],b=T[Math.min(N-1,i+1)];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy);return [dx/l,dy/l]});
+// offsets with miter at tower i
+const miter=(i)=>{const d=dirs[i];let n=[-d[1],d[0]];
+ if(i>0&&i<N-1){const a=T[i-1],b=T[i],c=T[i+1];const d1=[b[0]-a[0],b[1]-a[1]],d2=[c[0]-b[0],c[1]-b[1]];const l1=Math.hypot(...d1),l2=Math.hypot(...d2);const n1=[-d1[1]/l1,d1[0]/l1];const dot=n[0]*n1[0]+n[1]*n1[1];return [n[0]/Math.max(dot,0.5),n[1]/Math.max(dot,0.5)]}
+ return n};
+const MT=T.map((_,i)=>miter(i));
+function band(wFn,y,color,op){ // ribbon centered; wFn(i)-> half width for span i
+ const v=[];
+ for(let i=0;i<N-1;i++){const w=wFn(i);if(w<=0)continue;const a=T[i],b=T[i+1],na=MT[i],nb=MT[i+1];
+  const A1=[a[0]+na[0]*w,a[1]+na[1]*w],A2=[a[0]-na[0]*w,a[1]-na[1]*w],B1=[b[0]+nb[0]*w,b[1]+nb[1]*w],B2=[b[0]-nb[0]*w,b[1]-nb[1]*w];
+  for(const p of [A1,A2,B2,A1,B2,B1])v.push(p[0],y,-p[1]);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+ return new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,side:THREE.DoubleSide,depthWrite:false}));
+}
+const spanSeg=i=>SP[T[i][2]];
+const corridor=new THREE.Group();
+corridor.add(band(i=>spanSeg(i).al/2,0.6,0xf3a6d0,0.45));
+corridor.add(band(i=>spanSeg(i).au/2,0.9,0xd4007a,0.38));
+scene.add(corridor);
+let magBand=null;
+const MCOL=[0xffd400,0xff8a00,0xff3d00,0xb0003a],MCSS=['#ffd400','#ff8a00','#ff3d00','#b0003a'];
+function edgeRib(w,y,color){const v=[];const h=1.4;
+ for(const sg of[1,-1])for(let i=0;i<N-1;i++){const a=T[i],b=T[i+1],na=MT[i],nb=MT[i+1];const wo=sg*(w+h),wi=sg*(w-h);
+  const A1=[a[0]+na[0]*wo,a[1]+na[1]*wo],A2=[a[0]+na[0]*wi,a[1]+na[1]*wi],B1=[b[0]+nb[0]*wo,b[1]+nb[1]*wo],B2=[b[0]+nb[0]*wi,b[1]+nb[1]*wi];
+  for(const p of [A1,A2,B2,A1,B2,B1])v.push(p[0],y,-p[1]);}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+ return new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide,depthWrite:false}));}
+function drawMag(){ if(magBand){scene.remove(magBand);magBand.traverse(o=>o.geometry&&o.geometry.dispose())}
+ const ws=LOADS.map(I=>widthAt(I,thr)); const w=ws[loadI];
+ magBand=new THREE.Group();
+ if(w>0){const f=band(()=>w,1.25,0xff8a00,0.30);f.renderOrder=2;magBand.add(f)}
+ ws.forEach((wi,k)=>{if(wi>0){const e=edgeRib(wi,1.4+k*0.05,MCOL[k]);e.renderOrder=3+k;magBand.add(e)}});
+ magBand.visible=lay.mag; scene.add(magBand);
+ const lg=document.getElementById('magleg');if(lg)lg.innerHTML=LOADS.map((I,k)=>`<div style="display:flex;align-items:center;gap:8px;${k===loadI?'font-weight:700':''}"><span style="width:22px;height:4px;border-radius:2px;background:${MCSS[k]}"></span>${I} A (${LNAME[k]}): ${fmt(ws[k])} m</div>`).join('');
+ $('#magtxt').innerHTML=`Värilliset viivat näyttävät, mihin asti kenttä ylittää ${fmt(thr,1)} µT eri kuormituksilla (etäisyys keskilinjasta kumpaankin suuntaan). Valittu kuormitus <b>${LOADS[loadI]} A</b> on myös väritetty: johdon alla noin <b>${fmt(Bat(0,LOADS[loadI]),1)} µT</b>, raja <b>${fmt(w)} m</b>.`;
+}
+
+// ---------- towers & conductors
+function towerModel(type,H){ // returns {lines:[...pairs], attach:[[u,h]...] (6 phases + 2 earth)}
+ const L=[];const seg=(a,b)=>L.push(a,b);
+ if(type==='T'){
+  const levels=[[H*0.62,4.2],[H*0.76,5.4],[H*0.90,4.2]];
+  const bw=2.4, tw=0.7, top=H*0.97;
+  const w=h=>bw+(tw-bw)*(h/top);
+  const hs=[0,top*0.2,top*0.4,top*0.55,levels[0][0],levels[1][0],levels[2][0],top];
+  for(const sx of[-1,1])for(const sz of[-1,1])seg([sx*bw,0,sz*bw],[sx*tw,top,sz*tw]);
+  for(let k=0;k<hs.length;k++){const h=hs[k],a=w(h);const c=[[a,a],[-a,a],[-a,-a],[a,-a]];for(let j=0;j<4;j++)seg([c[j][0],h,c[j][1]],[c[(j+1)%4][0],h,c[(j+1)%4][1]]);
+   if(k<hs.length-1){const h2=hs[k+1],b=w(h2);seg([a,h,a],[-b,h2,b]);seg([-a,h,-a],[b,h2,-b]);seg([a,h,-a],[b,h2,b]);seg([-a,h,a],[-b,h2,-b]);}}
+  const at=[];
+  for(const[h,arm]of levels){const a=w(h);for(const s of[-1,1]){seg([s*a,h,a*0.8],[s*arm,h,0]);seg([s*a,h,-a*0.8],[s*arm,h,0]);seg([s*a,h-1.6,0],[s*arm,h,0]);seg([s*arm,h,0],[s*arm,h-2.2,0]);at.push([s*arm,h-2.2])}}
+  for(const s of[-1,1]){seg([s*tw,top,0],[s*2.6,H,0]);at.push([s*2.6,H])}
+  return {L,at};
+ } else {
+  const hb=H-6.5, arm=13, bw=2.6, tw=0.8;
+  for(const sx of[-1,1])for(const sz of[-1,1])seg([sx*bw,0,sz*bw],[sx*tw,hb,sz*tw]);
+  for(const h of[hb*0.33,hb*0.66])for(const s of[-1,1]){const a=bw+(tw-bw)*(h/hb);seg([s*a,h,a],[s*a,h,-a]);seg([a,h,s*a],[-a,h,s*a])}
+  for(const s of[-1,1]){seg([0,hb,0],[s*arm,hb,0]);seg([0,hb,0.9],[s*arm,hb,0]);seg([s*tw,hb,0],[s*7.5,H,0]);seg([s*7.5,H,0],[s*arm,hb,0])}
+  const at=[];for(const u of[-12,-7.5,-3,3,7.5,12]){seg([u,hb,0],[u,hb-2.2,0]);at.push([u,hb-2.2])}
+  at.push([-7.5,H],[7.5,H]);
+  return {L,at};
+ }
+}
+const towerLines=[], towerAttach=[], towerMass=[];
+const massMat=new THREE.MeshLambertMaterial({color:0x6b7480,transparent:true,opacity:0.55});
+T.forEach((t,i)=>{
+ const s=SP[t[2]];const {L,at}=towerModel(s.typ,s.h);
+ const d=dirs[i],n=[-d[1],d[0]];
+ // local frame: x across (n), z along (d)
+ const W=(p)=>{const E=t[0]+p[0]*n[0]+p[2]*d[0],Nn=t[1]+p[0]*n[1]+p[2]*d[1];return [E,p[1],-Nn]};
+ for(const p of L)towerLines.push(...W(p));
+ towerAttach.push(at.map(([u,h])=>[t[0]+u*n[0],t[1]+u*n[1],h]));
+ const hb=s.typ==='T'?s.h*0.97:s.h-6.5;
+ const cyl=new THREE.CylinderGeometry(0.9,3.2,hb,4,1,true);cyl.rotateY(Math.PI/4);cyl.translate(0,hb/2,0);
+ const m=new THREE.Mesh(cyl,massMat);m.position.set(t[0],0,-t[1]);m.rotation.y=Math.atan2(d[1],d[0]);towerMass.push(m);
+});
+const towerG=new THREE.Group();
+{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(towerLines,3));
+ towerG.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x2d343c})));towerMass.forEach(m=>towerG.add(m));}
+scene.add(towerG);
+const wireG=new THREE.Group();
+{const ph=[],ea=[];
+ for(let i=0;i<N-1;i++){const A=towerAttach[i],B=towerAttach[i+1];const span=Math.hypot(T[i+1][0]-T[i][0],T[i+1][1]-T[i][1]);const sag=span*span/(8*1300);
+  for(let j=0;j<8;j++){const a=A[j],b=B[j];const arr=j<6?ph:ea;const K=16;
+   for(let k=0;k<K;k++){const f0=k/K,f1=(k+1)/K;const q=f=>[a[0]+(b[0]-a[0])*f,a[2]+(b[2]-a[2])*f-4*sag*f*(1-f)*(j<6?1:0.8),-(a[1]+(b[1]-a[1])*f)];arr.push(...q(f0),...q(f1));}}}
+ const mk=(arr,c)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3));return new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:c}))};
+ wireG.add(mk(ph,0x3a3f45));wireG.add(mk(ea,0x6d747c));}
+scene.add(wireG);
+
+// ---------- distance utils
+function nearestOnLine(x,y){let best=[1e9,0,0];for(let i=0;i<N-1;i++){const a=T[i],b=T[i+1];const dx=b[0]-a[0],dy=b[1]-a[1];const l2=dx*dx+dy*dy;let f=((x-a[0])*dx+(y-a[1])*dy)/l2;f=Math.max(0,Math.min(1,f));const px=a[0]+dx*f,py=a[1]+dy*f;const d=Math.hypot(x-px,y-py);if(d<best[0])best=[d,i,f]}return best}
+function nearestTower(x,y){let b=[1e9,0];T.forEach((t,i)=>{const d=Math.hypot(x-t[0],y-t[1]);if(d<b[0])b=[d,i]});return b}
+
+// ---------- buildings
+const BL=D.buildings;
+const cat=b=>{const s=SP[b.s];if(b.d<=s.al/2)return 0;if(b.d<=100)return 1;if(b.d<=250)return 2;return 3};
+const CC=[0xe5484d,0xf5a524,0xf0d36a,0xe9edf1].map(c=>new THREE.Color(c));
+const triOwner=[];
+const WALL={1:0xf3eee4,2:0xeadcf0,3:0xcfd8e0,4:0xd8d0c2,5:0xd6dfe8,6:0xe0e0e0};
+function extrude(b,pos,col,owner,idx,color,wallC){
+ const pts=b.c.map(p=>new THREE.Vector2(p[0],p[1]));if(THREE.ShapeUtils.isClockWise(pts))pts.reverse();
+ const h=b.h;const n=pts.length;const push=(x,y,hh)=>pos.push(x,hh,-y);
+ const wc=wallC||new THREE.Color(WALL[b.u]||0xe3e3e3);
+ const tri=(c,k)=>{for(let i=0;i<k;i++)col.push(c.r,c.g,c.b)};
+ for(let i=0;i<n;i++){const a=pts[i],c=pts[(i+1)%n];push(a.x,a.y,0);push(c.x,c.y,0);push(c.x,c.y,h);push(a.x,a.y,0);push(c.x,c.y,h);push(a.x,a.y,h);tri(wc.clone().multiplyScalar(i%2?0.86:0.94),6);if(owner)owner.push(idx,idx)}
+ if(b.ob){const [A,B,C,Dd]=b.ob;const rh=b.rh;const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2];const Ra=mid(A,Dd),Rb=mid(B,C);
+  const q=(P1,h1)=>push(P1[0],P1[1],h1);const rc=color, rd=color.clone().multiplyScalar(0.8);
+  // two roof planes
+  q(A,h);q(B,h);q(Rb,h+rh);q(A,h);q(Rb,h+rh);q(Ra,h+rh);tri(rc,6);
+  q(C,h);q(Dd,h);q(Ra,h+rh);q(C,h);q(Ra,h+rh);q(Rb,h+rh);tri(rd,6);
+  // gables
+  q(Dd,h);q(A,h);q(Ra,h+rh);q(B,h);q(C,h);q(Rb,h+rh);tri(wc,6);
+  // flat cap under roof (fills footprint outside box)
+  if(owner)owner.push(idx,idx,idx,idx,idx,idx);
+ }
+ const tris=THREE.ShapeUtils.triangulateShape(pts,[]);
+ for(const t of tris){for(const k of t)push(pts[k].x,pts[k].y,h);tri(b.ob?wc:color,3);if(owner)owner.push(idx)}
+}
+const bMesh=(()=>{const pos=[],col=[];BL.forEach((b,i)=>extrude(b,pos,col,triOwner,i,CC[cat(b)]));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+ return new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));})();
+scene.add(bMesh);
+let hiMesh=null;
+function highlight(b){if(hiMesh){scene.remove(hiMesh);hiMesh.geometry.dispose()}if(!b)return;const pos=[],col=[];extrude({...b,h:b.h+0.3},pos,col,null,0,new THREE.Color(0x1f6feb),new THREE.Color(0x5b9cff));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
+ hiMesh=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}));scene.add(hiMesh)}
+
+// ---------- stats
+{const R=BL.filter(b=>b.u===1);const inA=R.filter(b=>cat(b)===0).length,u100=R.filter(b=>b.d<=100).length,u250=R.filter(b=>b.d<=250).length;
+ $('#stats').innerHTML=[[inA,'asuinrakennusta johtoalueella'],[u100,'asuinrakennusta alle 100 m päässä'],[u250,'asuinrakennusta alle 250 m päässä']].map(([n,t])=>`<div><b>${n}</b><span>${t}</span></div>`).join('');
+ $('#statnote').textContent=`Kaikkiaan ${BL.filter(b=>cat(b)===0).length} rakennusta (myös varastot ja teollisuus) osuu johtoalueelle, ja ${BL.filter(b=>b.d<=100).length} on alle 100 m:n päässä. Asuinrakennukset on tunnistettu HSY:n rakennusrekisteriaineistosta.`;}
+
+// ---------- info panel
+const segName=k=>SP[k].n;
+function showInfo(title,x,y,dEdge,b){
+ const [dc,si]=nearestOnLine(x,y);const d=dEdge??dc;const s=SP[T[si][2]];const [td,ti]=nearestTower(x,y);const ts=SP[T[ti][2]];
+ const zone=d<=s.au/2?['Johtoaukealla','#d4007a','#fff']:d<=s.al/2?['Johtoalueella (rakennusrajoitus)','#f3a6d0','#141a22']:d<=100?['Alle 100 m johdosta','#f5a524','#141a22']:['Johtoalueen ulkopuolella','#e9edf1','#141a22'];
+ const rows=LOADS.map((I,k)=>`<tr><td>Magneettikenttä, ${I} A <span class="note">(${LNAME[k]})</span></td><td>${fmt(Bat(d,I),2)} µT</td></tr>`).join('');
+ $('#info').style.display='block';
+ $('#info').innerHTML=`<h3>${esc(title)}</h3>
+ <span class="tag" style="background:${zone[1]};color:${zone[2]}">${zone[0]}</span>
+ <table>
+ <tr><td>Etäisyys johdon keskilinjaan${b?' (lähin seinä)':''}</td><td>${fmt(d)} m</td></tr>
+ <tr><td>Johtoalueen reuna tällä osuudella</td><td>${fmt(s.al/2,1)} m</td></tr>
+ <tr><td>Lähin pylväs</td><td>${fmt(td)} m, n. ${ts.h} m korkea</td></tr>
+ ${b?`<tr><td>Käyttötarkoitus</td><td>${esc(D.uses[b.u]||'ei tiedossa')}</td></tr>`:''}
+ ${b&&b.y?`<tr><td>Valmistumisvuosi</td><td>${b.y}</td></tr>`:''}
+ ${b&&b.f?`<tr><td>Kerroksia</td><td>${b.f}</td></tr>`:''}
+ ${b&&b.ap?`<tr><td>Asuntoja</td><td>${b.ap}</td></tr>`:''}
+ ${b&&b.kt?`<tr><td>Kiinteistötunnus</td><td>${esc(b.kt)}</td></tr>`:''}
+ ${b?`<tr><td>Korkeus (arvio)</td><td>${fmt(b.h+(b.rh||0),1)} m</td></tr>`:''}
+ ${rows}
+ </table>
+ ${Math.abs(d-s.al/2)<20?'<p class="note"><b>Rajatapaus:</b> reitin digitoinnin tarkkuus on noin ±10–20 m, joten se, osuuko kohde johtoalueelle, pitää varmistaa hankkeen tarkemmista kartoista.</p>':''}
+ ${b&&b.apx?'<p class="note">Rakennuksen muoto puuttui kartta-aineistosta, joten se on piirretty neliönä rekisterin pinta-alan mukaan.</p>':''}
+ <p class="note">${esc(s.n)}. ${esc(s.note)}</p>
+ ${parInfo(b&&b.kt?parByK(b.kt)||parAt(x,y):parAt(x,y))}
+ ${(()=>{const n=natAt(x,y);return n?natInfo(n):''})()}
+ <div class="row"><button id="eye">Katso pihalta kohti johtoa</button></div>`;
+ $('#eye').onclick=()=>{const t=T[ti];const vx=t[0]-x,vy=t[1]-y,l=Math.hypot(vx,vy)||1;const ex=x+(b?Math.min(6,l*0.1):0)*vx/l,ey=y+(b?Math.min(6,l*0.1):0)*vy/l;
+  flyTo(P(ex,ey,1.7),P(t[0],t[1],ts.h*0.7))};
+}
+function pickBuilding(i){const b=BL[i];highlight(b);const c=b.c.reduce((a,p)=>[a[0]+p[0]/b.c.length,a[1]+p[1]/b.c.length],[0,0]);
+ // nearest wall point to line: approximate by vertex with min distance
+ let best=[1e9,c];for(const p of b.c){const d=nearestOnLine(p[0],p[1])[0];if(d<best[0])best=[d,p]}
+ const title=b.a.length?b.a.join(', '):(b.n||(b.u?D.uses[b.u]:null)||'Rakennus ('+({house:'pientalo',detached:'omakotitalo',residential:'asuinrakennus',apartments:'kerrostalo',industrial:'teollisuus',commercial:'liikerakennus',garage:'autotalli',shed:'vaja'}[b.k]||b.k||'tyyppi ei tiedossa')+')');
+ showInfo(title,best[1][0],best[1][1],best[0],b);return c}
+
+// ---------- picking
+const ray=new THREE.Raycaster();const mouse=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;const r=renderer.domElement.getBoundingClientRect();
+ mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,cam);
+ const hit=ray.intersectObjects([bMesh,scene.getObjectByName('ground')],false)[0];if(!hit)return;
+ if(hit.object===bMesh){pickBuilding(triOwner[hit.faceIndex])}else{highlight(null);const x=hit.point.x,y=-hit.point.z;showInfo('Valittu kohta kartalla',x,y,null,null)}
+ if(innerWidth<=820)$('#info').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+// ---------- camera moves
+let anim=null;
+function flyTo(pos,target,dur=1400){const p0=cam.position.clone(),t0=ctl.target.clone(),st=performance.now();
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)dur=1;
+ anim=now=>{let f=Math.min(1,(now-st)/dur);f=f<.5?2*f*f:1-(-2*f+2)**2/2;cam.position.lerpVectors(p0,pos,f);ctl.target.lerpVectors(t0,target,f);return f<1}}
+const at=(i,dist,height,side=1)=>{const t=T[i],n=MT[i];return [P(t[0]+n[0]*dist*side,t[1]+n[1]*dist*side-dist*0.3,height),P(t[0],t[1],8)]};
+const PLACES=[['Koko reitti',()=>[P(-300,-2600,7200),P(-300,-200,0)]],['Aviapolis',()=>at(4,520,380)],['Vantaanjoen mutka',()=>at(20,600,420)],['Fingridin rinnalla',()=>at(26,-650,450)],['Seutulan pellot',()=>at(37,-650,420)],['Lapinkylä',()=>at(45,480,330,-1)],['Kivistö',()=>at(50,450,300,-1)],['Keimola',()=>at(56,480,330,-1)]];
+$('#places').innerHTML=PLACES.map((p,i)=>`<button data-i="${i}">${p[0]}</button>`).join('');
+$('#places').onclick=e=>{const i=e.target.dataset.i;if(i==null)return;const [p,t]=PLACES[i][1]();flyTo(p,t)};
+let tour=null;
+$('#fly').onclick=()=>{if(tour){tour=null;$('#fly').textContent='Lennä reitti läpi';$('#fly').classList.remove('on');return}
+ tour={st:performance.now()};$('#fly').textContent='Pysäytä lento';$('#fly').classList.add('on');anim=null};
+function tourStep(now){const total=T.length-1;const sp=0.0009;let f=(now-tour.st)*sp;if(f>=total-1.2){$('#fly').onclick();return}
+ const i=Math.floor(f),u=f-i;const a=T[i],b=T[i+1];const x=a[0]+(b[0]-a[0])*u,y=a[1]+(b[1]-a[1])*u;const j=Math.min(total,i+3);const c=T[j];
+ const n=MT[i];cam.position.lerp(P(x+n[0]*160,y+n[1]*160,110),0.06);ctl.target.lerp(P(c[0],c[1],15),0.06)}
+
+// ---------- layers
+const lay={bld:true,cor:true,mag:true,wire:true,par:true,nat:true};
+const LAY=[['bld','Rakennukset',()=>bMesh.visible=lay.bld],['cor','Johtoalue ja johtoaukea',()=>corridor.visible=lay.cor],['mag','Magneettikentän kuormitusalueet',()=>magBand&&(magBand.visible=lay.mag)],['wire','Pylväät ja johtimet',()=>{towerG.visible=wireG.visible=lay.wire}],['par','Kiinteistörajat',()=>parG.visible=lay.par],['nat','Luonto- ja kulttuurikohteet',()=>natG.visible=lay.nat]];
+$('#layers').innerHTML=LAY.map(([k,t])=>`<label><input type="checkbox" data-k="${k}" checked> ${t}</label>`).join('');
+$('#layers').onchange=e=>{const k=e.target.dataset.k;lay[k]=e.target.checked;LAY.find(l=>l[0]===k)[2]()};
+const THR=[0.2,0.4,1,4];
+$('#thr').innerHTML=THR.map(t=>`<button data-t="${t}" class="${t===thr?'on':''}">${fmt(t,1)} µT</button>`).join('');
+$('#thr').onclick=e=>{const t=e.target.dataset.t;if(!t)return;thr=+t;[...$('#thr').children].forEach(b=>b.classList.toggle('on',+b.dataset.t===thr));drawMag()};
+$('#kuorma').oninput=e=>{loadI=+e.target.value;drawMag()};
+drawMag();
+
+
+// ---------- parcels (MML INSPIRE) and nature
+const PAR=D.parcels||[],NAT=D.nature||[];
+const pip=(x,y,r)=>{let c=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>y)!=(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c=!c}return c};
+const parAt=(x,y)=>PAR.find(p=>p.c.some(r=>pip(x,y,r)));
+const parByK=k=>PAR.find(p=>p.k===k);
+PAR.forEach(p=>{p.yl=/^\d+-\d+-9\d{3}-/.test(p.k)});
+function shapeOf(r){const sh=new THREE.Shape();r.forEach((p,i)=>i?sh.lineTo(p[0],p[1]):sh.moveTo(p[0],p[1]));return sh}
+function flat(geo,y){geo.rotateX(-Math.PI/2);geo.translate(0,y,0);return geo}
+const parG=new THREE.Group();scene.add(parG);
+{const v=[];PAR.forEach(p=>p.c.forEach(r=>{for(let i=0;i<r.length;i++){const a=r[i],b=r[(i+1)%r.length];v.push(a[0],1.0,-a[1],b[0],1.0,-b[1])}}));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+ parG.add(new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xc9a400,transparent:true,opacity:0.95,depthWrite:false})));
+ const shp=[];PAR.filter(p=>p.ja>1&&!p.yl).forEach(p=>p.c.forEach(r=>shp.push(shapeOf(r))));
+ const f=new THREE.Mesh(flat(new THREE.ShapeGeometry(shp),0.45),new THREE.MeshBasicMaterial({color:0xf2d230,transparent:true,opacity:0.25,depthWrite:false,side:THREE.DoubleSide}));f.renderOrder=1;parG.add(f);}
+{const hit=PAR.filter(p=>p.ja>1),pr=hit.filter(p=>!p.yl);const ha=x=>fmt(x/1e4,1);
+ $('#kisum').innerHTML=`Johtoalueelle (${ha(D.corr_ha[0]*1e4)} ha) osuu <b>${hit.length} kiinteistöä</b> tai yleistä aluetta. Niistä ${pr.length} on tontteja tai tiloja, joilla johtoaluetta on yhteensä <b>${ha(pr.reduce((a,p)=>a+p.ja,0))} ha</b>, ja johtoaukeaa ${ha(pr.reduce((a,p)=>a+p.ju,0))} ha. Klikkaa karttaa nähdäksesi kiinteistön osuuden. Rajat: MML:n avoin kiinteistöaineisto (INSPIRE). Osa kaupungin ylläpitämistä tonteista ja katualueista puuttuu siitä, joten noin ${ha(D.corr_ha[0]*1e4-hit.reduce((a,p)=>a+p.ja,0))} ha johtoalueesta jää ilman rajoja.`}
+const NCOL={lintu:0x2f80ed,orava:0x3fa34d,yhteys:0x1f7a33,sammal:0x8e44ad,muinais:0x8e44ad,natura:0x2f80ed,joki:0x5aa9e6};
+const NCSS=Object.fromEntries(Object.entries(NCOL).map(([k,v])=>[k,'#'+v.toString(16).padStart(6,'0')]));
+const natG=new THREE.Group();scene.add(natG);
+function ribbon(pts,w,y,color,op){const v=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.hypot(dx,dy)||1;const nx=-dy/l*w/2,ny=dx/l*w/2;
+ const A1=[a[0]+nx,a[1]+ny],A2=[a[0]-nx,a[1]-ny],B1=[b[0]+nx,b[1]+ny],B2=[b[0]-nx,b[1]-ny];for(const p of[A1,A2,B2,A1,B2,B1])v.push(p[0],y,-p[1])}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));return new THREE.Mesh(g,new THREE.MeshBasicMaterial({color,transparent:true,opacity:op,depthWrite:false,side:THREE.DoubleSide}))}
+function label(text,x,y,h,css){const c=document.createElement('canvas');const ctx=c.getContext('2d');ctx.font='600 30px system-ui,sans-serif';const w=ctx.measureText(text).width+24;c.width=w;c.height=46;
+ ctx.font='600 30px system-ui,sans-serif';ctx.fillStyle='rgba(255,255,255,0.92)';ctx.beginPath();ctx.roundRect(0,0,w,46,10);ctx.fill();ctx.fillStyle=css;ctx.fillText(text,12,33);
+ const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));sp.scale.set(w*0.9,41,1);sp.position.copy(P(x,y,h));sp.renderOrder=9;return sp}
+NAT.forEach((n,i)=>{const g=n.g,col=NCOL[n.t]||0x333333;let lp=null;
+ if(g.p){const m=new THREE.Mesh(flat(new THREE.ShapeGeometry(shapeOf(g.p)),0.3),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.16,depthWrite:false,side:THREE.DoubleSide}));natG.add(m);
+  natG.add(ribbon([...g.p,g.p[0]],5,0.35,col,0.8));lp=g.p.reduce((a,p)=>[a[0]+p[0]/g.p.length,a[1]+p[1]/g.p.length],[0,0])}
+ if(g.c){const pts=[];for(let k=0;k<=48;k++){const a=k/48*Math.PI*2;pts.push([g.c[0]+Math.cos(a)*g.r,g.c[1]+Math.sin(a)*g.r])}
+  const m=new THREE.Mesh(flat(new THREE.ShapeGeometry(shapeOf(pts)),0.5),new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.30,depthWrite:false,side:THREE.DoubleSide}));natG.add(m);natG.add(ribbon(pts,3,0.55,col,0.9));lp=g.c}
+ if(g.l){g.l.forEach(l=>natG.add(ribbon(l,n.t==='natura'?14:9,0.25,col,0.55)));const L=g.l.flat();let b=null,bd=1e9;L.forEach(p=>{const d=nearestOnLine(p[0],p[1])[0];if(d<bd){bd=d;b=p}});lp=b}
+ n.lp=lp;if(lp&&n.t!=='joki'){const sp=label(n.n.replace(/ \(.*\)$/,'').replace(/,.*$/,''),lp[0],lp[1],60,NCSS[n.t]);natG.add(sp)}});
+const natAt=(x,y)=>NAT.find(n=>{const g=n.g;if(g.c)return Math.hypot(x-g.c[0],y-g.c[1])<=g.r;if(g.p)return pip(x,y,g.p);if(g.l)return g.l.some(l=>l.some((p,i)=>i&&(()=>{const a=l[i-1],dx=p[0]-a[0],dy=p[1]-a[1];let f=((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy||1);f=Math.max(0,Math.min(1,f));return Math.hypot(x-a[0]-f*dx,y-a[1]-f*dy)<(n.t==='natura'?10:6)})()));return false});
+function natInfo(n){return `<div class="natcard" style="border-left:4px solid ${NCSS[n.t]};padding:4px 0 4px 10px;margin:8px 0"><b>${esc(n.n)}</b><br><span class="note">${n.d>0?`${fmt(n.d)} m johdon keskilinjasta`:'Johtolinja kulkee kohteen kautta'}</span><p style="margin:4px 0 2px;font-size:14px">${esc(n.txt)}</p><span class="note">Lähde: ${esc(n.src)}</span></div>`}
+function parInfo(p){if(!p)return'';const sh=p.ja/p.A*100;return `<div style="border-left:4px solid #e0c400;padding:4px 0 4px 10px;margin:8px 0"><b>Kiinteistö ${esc(p.k)}</b>${p.yl?' <span class="note">(yleinen alue: katu, puisto tai vesialue)</span>':''}<table>
+ <tr><td>Kiinteistön pinta-ala</td><td>${p.A>=1e4?fmt(p.A/1e4,2)+' ha':fmt(p.A)+' m²'}</td></tr>
+ <tr><td>Johtoalueella</td><td>${p.ja>0?fmt(p.ja)+' m² ('+fmt(sh,sh<10?1:0)+' %)':'ei'}</td></tr>
+ <tr><td>Josta johtoaukeaa (puuton)</td><td>${p.ju>0?fmt(p.ju)+' m²':'ei'}</td></tr></table>
+ <span class="note">Johtoalueelle ei saa rakentaa, ja johtoaukea pidetään puuttomana. Maanomistajalle maksetaan lunastuskorvaus. Rajat: MML (INSPIRE), pinta-alat laskettu digitoidusta reitistä (±10–20 m).</span></div>`}
+$('#natlist').innerHTML=NAT.filter(n=>n.t!=='joki').map((n,i)=>`<button data-n="${NAT.indexOf(n)}"><span class="dot" style="background:${NCSS[n.t]}"></span>${esc(n.n)}<small>${n.d>0?fmt(n.d)+' m':'reitillä'}</small></button>`).join('');
+$('#natlist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=NAT[+b.dataset.n];const c=n.lp;const [,si]=nearestOnLine(c[0],c[1]);const t=T[si];
+ const vx=c[0]-t[0],vy=c[1]-t[1],l=Math.hypot(vx,vy)||1;const R=n.g.p?1400:500;flyTo(P(c[0]-vx/l*R*0.3-R*0.4,c[1]-vy/l*R*0.3-R*0.7,R*0.75),P(c[0],c[1],0));
+ $('#info').style.display='block';$('#info').innerHTML=natInfo(n);if(innerWidth<=820)$('#info').scrollIntoView({behavior:'smooth',block:'start'})};
+// ---------- search
+const AD=[];BL.forEach((b,i)=>b.a.forEach(a=>AD.push([a,i])));AD.sort((a,b)=>a[0].localeCompare(b[0],'fi',{numeric:true}));
+$('#addrs').innerHTML=AD.map(a=>`<option value="${esc(a[0])}">`).join('');
+$('#q').addEventListener('change',e=>{const v=e.target.value.trim().toLowerCase();const m=AD.find(a=>a[0].toLowerCase()===v)||AD.find(a=>a[0].toLowerCase().startsWith(v));if(!m)return;
+ const c=pickBuilding(m[1]);const [,si]=nearestOnLine(c[0],c[1]);const t=T[si];const vx=c[0]-t[0],vy=c[1]-t[1],l=Math.hypot(vx,vy)||1;
+ flyTo(P(c[0]+vx/l*220,c[1]+vy/l*220-60,150),P((c[0]+t[0])/2,(c[1]+t[1])/2,10))});
+
+// ---------- loop
+function size(){const r=view.getBoundingClientRect();renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix()}
+new ResizeObserver(size).observe(view);size();
+{const [p,t]=PLACES[0][1]();cam.position.copy(p);ctl.target.copy(t)}
+$('#load').remove();
+renderer.setAnimationLoop(now=>{if(tour)tourStep(now);else if(anim&&!anim(now))anim=null;ctl.update();renderer.render(scene,cam)});
+}
+</script>
+</body>
+</html>
