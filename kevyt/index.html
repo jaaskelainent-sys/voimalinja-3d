@@ -103,7 +103,7 @@ a{color:var(--acc)}
 
   <details>
    <summary>Miten näkymä on tehty ja mitä se ei kerro</summary>
-   <p>Reitti ja 58 pylväspaikkaa on digitoitu YVA-tarvearvion kuvasta 1 kohdistamalla kartta Fingridin Forssa–Tammisto 400 kV -johtoon (OpenStreetMap). Sijaintitarkkuus on noin ±10–20 m. Pylväsmallit ovat havainnollistavia: korkeus on reittiosuuden keskiarvo, ja todellinen korkeus vaihtelee pylväittäin.</p>
+   <p>Reitti ja 58 pylväspaikkaa on digitoitu YVA-tarvearvion (17.6.2026) kuvista 17, 22 ja 30 ja kohdistettu rakennusten sijaintiin. Sijaintitarkkuus on arviolta noin ±5 m (tarkistettu 26.12.2026). Pylväsmallit ovat havainnollistavia: korkeus on reittiosuuden keskiarvo, ja todellinen korkeus vaihtelee pylväittäin.</p>
    <p>Magneettikenttä on sovitettu Rejlersin laskelmiin (LIITE 1): johdon alla 3,8 µT (500 A), 7,8 µT (1000 A), 11,6 µT (1500 A) ja 13,2 µT (1690 A), ja 0,4 µT raja 25–40 m:n päässä. Arvo kuvaa jänteen alinta kohtaa metrin korkeudella. Pylväiden kohdalla kenttä on heikompi. Laskelma koskee T-pylväsrakennetta, eikä siinä ole mukana Fingridin rinnakkaista 400 kV:n johtoa. STM:n asetuksen (1045/2018) toimenpidetaso väestölle on 200 µT.</p>
    <p>Maasto on tasainen, eikä puustoa ole mallinnettu, joten näkyvyys on todellisuutta avoimempi. Rakennusten muodot: Overture Maps (OpenStreetMap ym.). Käyttötarkoitus, valmistumisvuosi, kerrosluku, asuntojen määrä ja kiinteistötunnus: HSY:n pääkaupunkiseudun rakennukset -aineisto (CC BY 4.0, perustuu DVV:n rakennustietoihin; osa tiedoista on salattu). Pientalojen harjakatot ovat havainnollistavia. Osoitteet: Overture Maps / OpenAddresses (CC BY 4.0). Pohjakartta: YVA-tarvearvion kuva 1, taustakartta © Maanmittauslaitos 05/2026, © AFRY Finland Oy.</p>
    <p>Kiinteistörajat: Maanmittauslaitoksen INSPIRE-kiinteistöaineisto (avoin, CC BY 4.0), haettu 12.12.2026. Luontokohteet on koottu hankkeen selvityksistä: liito-orava (LIITE 2, Rejlers 2025), Seutulan pellot MAALI-alue (LIITE 3, Sitowise 2026), lahokaviosammal (LIITE 4, Rejlers 2025) ja muinaisjäännökset (YVA-tarvearvio, Museovirasto). Kohteet on kohdistettu raporttien karttakuvista, ja uhanalaisten lajien ja muinaisjäännösten sijainnit on yleistetty ympyröiksi. Jokiuomat: Overture Maps / OpenStreetMap.</p>
@@ -309,7 +309,7 @@ function showInfo(title,x,y,dEdge,b){
  ${b?`<tr><td>Korkeus (arvio)</td><td>${fmt(b.h+(b.rh||0),1)} m</td></tr>`:''}
  ${rows}
  </table>
- ${Math.abs(d-s.al/2)<20?'<p class="note"><b>Rajatapaus:</b> reitin digitoinnin tarkkuus on noin ±10–20 m, joten se, osuuko kohde johtoalueelle, pitää varmistaa hankkeen tarkemmista kartoista.</p>':''}
+ ${Math.abs(d-s.al/2)<10?'<p class="note"><b>Rajatapaus:</b> reitin digitoinnin tarkkuus on noin ±5 m, joten se, osuuko kohde johtoalueelle, pitää varmistaa hankkeen tarkemmista kartoista.</p>':''}
  ${b&&b.apx?'<p class="note">Rakennuksen muoto puuttui kartta-aineistosta, joten se on piirretty neliönä rekisterin pinta-alan mukaan.</p>':''}
  <p class="note">${esc(s.n)}. ${esc(s.note)}</p>
  ${parInfo(b&&b.kt?parByK(b.kt)||parAt(x,y):parAt(x,y))}
@@ -400,7 +400,7 @@ function parInfo(p){if(!p)return'';const sh=p.ja/p.A*100;return `<div style="bor
  <tr><td>Kiinteistön pinta-ala</td><td>${p.A>=1e4?fmt(p.A/1e4,2)+' ha':fmt(p.A)+' m²'}</td></tr>
  <tr><td>Johtoalueella</td><td>${p.ja>0?fmt(p.ja)+' m² ('+fmt(sh,sh<10?1:0)+' %)':'ei'}</td></tr>
  <tr><td>Josta johtoaukeaa (puuton)</td><td>${p.ju>0?fmt(p.ju)+' m²':'ei'}</td></tr></table>
- <span class="note">Johtoalueelle ei saa rakentaa, ja johtoaukea pidetään puuttomana. Maanomistajalle maksetaan lunastuskorvaus. Rajat: MML (INSPIRE), pinta-alat laskettu digitoidusta reitistä (±10–20 m).</span></div>`}
+ <span class="note">Johtoalueelle ei saa rakentaa, ja johtoaukea pidetään puuttomana. Maanomistajalle maksetaan lunastuskorvaus. Rajat: MML (INSPIRE), pinta-alat laskettu digitoidusta reitistä (±5 m).</span></div>`}
 $('#natlist').innerHTML=NAT.filter(n=>n.t!=='joki').map((n,i)=>`<button data-n="${NAT.indexOf(n)}"><span class="dot" style="background:${NCSS[n.t]}"></span>${esc(n.n)}<small>${n.d>0?fmt(n.d)+' m':'reitillä'}</small></button>`).join('');
 $('#natlist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const n=NAT[+b.dataset.n];const c=n.lp;const [,si]=nearestOnLine(c[0],c[1]);const t=T[si];
  const vx=c[0]-t[0],vy=c[1]-t[1],l=Math.hypot(vx,vy)||1;const R=n.g.p?1400:500;flyTo(P(c[0]-vx/l*R*0.3-R*0.4,c[1]-vy/l*R*0.3-R*0.7,R*0.75),P(c[0],c[1],0));
